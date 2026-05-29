@@ -1,0 +1,33 @@
+#!/usr/bin/env bash
+# credsweep pre-commit hook.
+# Install:  ln -s ../../hooks/pre-commit .git/hooks/pre-commit
+# Blocks a commit that would introduce a detectable secret.
+set -euo pipefail
+
+REPO_ROOT="$(git rev-parse --show-toplevel)"
+SCANNER="$REPO_ROOT/credsweep.sh"
+
+if [[ ! -x "$SCANNER" ]]; then
+  echo "credsweep: scanner not found or not executable at $SCANNER" >&2
+  exit 0   # don't block commits if the hook is misconfigured
+fi
+
+# Scan only staged files to keep the hook fast.
+staged="$(git diff --cached --name-only --diff-filter=ACM)"
+[[ -z "$staged" ]] && exit 0
+
+tmpdir="$(mktemp -d)"
+trap 'rm -rf "$tmpdir"' EXIT
+while IFS= read -r f; do
+  [[ -f "$f" ]] || continue
+  mkdir -p "$tmpdir/$(dirname "$f")"
+  cp "$f" "$tmpdir/$f"
+done <<< "$staged"
+
+if ! "$SCANNER" "$tmpdir" --no-color; then
+  echo
+  echo "credsweep: commit blocked — secrets detected in staged changes." >&2
+  echo "Rotate the key, remove it from the diff, then commit again." >&2
+  echo "(To bypass intentionally: git commit --no-verify)" >&2
+  exit 1
+fi

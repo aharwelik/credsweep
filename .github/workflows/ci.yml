@@ -1,0 +1,49 @@
+name: ci
+on:
+  push:
+  pull_request:
+
+jobs:
+  bash:
+    name: bash scan + shellcheck
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: shellcheck
+        run: sudo apt-get update && sudo apt-get install -y shellcheck && shellcheck credsweep.sh examples/generate-fixtures.sh
+      - name: generate demo fixtures
+        run: bash examples/generate-fixtures.sh
+      - name: scan fixtures (expect findings -> exit 1)
+        run: |
+          if ./credsweep.sh examples --no-color; then
+            echo "FAIL: scanner should have found the planted secrets"; exit 1
+          else
+            echo "OK: planted secrets detected as expected"
+          fi
+      - name: clean tree (expect exit 0)
+        run: |
+          mkdir -p /tmp/clean && echo "print('hi')" > /tmp/clean/a.py
+          ./credsweep.sh /tmp/clean --no-color
+      - name: json + sarif are valid
+        run: |
+          ./credsweep.sh examples --format json  --no-fail | python3 -c "import sys,json;json.load(sys.stdin)"
+          ./credsweep.sh examples --format sarif --no-fail | python3 -c "import sys,json;json.load(sys.stdin)"
+
+  powershell:
+    name: powershell scan
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: generate demo fixtures
+        run: bash examples/generate-fixtures.sh
+      - name: scan fixtures (expect findings -> exit 1)
+        shell: pwsh
+        run: |
+          ./credsweep.ps1 examples
+          if ($LASTEXITCODE -eq 0) { Write-Error "scanner should have found planted secrets"; exit 1 }
+          Write-Host "OK: planted secrets detected as expected"
+      - name: json is valid
+        shell: pwsh
+        run: |
+          $j = ./credsweep.ps1 examples -Format json -NoFail | ConvertFrom-Json
+          if ($j.count -lt 1) { Write-Error "expected findings in json"; exit 1 }

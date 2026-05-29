@@ -1,0 +1,17 @@
+# credsweep output
+*.sarif
+credsweep-report.json
+
+# OS / editor cruft
+.DS_Store
+Thumbs.db
+*.swp
+.idea/
+.vscode/
+
+# never commit real secrets while developing
+.env
+.env.*
+
+# generated demo fixtures (built by examples/generate-fixtures.sh at runtime)
+examples/leaky-project/
